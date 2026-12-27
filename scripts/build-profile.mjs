@@ -1,6 +1,7 @@
 // Mengambil data publik GitHub lalu membuat README.md dan assets/profile/*.svg.
 // Jalankan: node scripts/build-profile.mjs   (GITHUB_TOKEN opsional)
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { LOGOS } from "./logos.mjs";
 
 const USER = "doniharip";
 const SKIP = [`${USER}/${USER}`, `${USER}/custom-github-profile`]; // repo profil ini sendiri
@@ -12,11 +13,12 @@ const themes = {
   dark: { text: "#f0f6fc", muted: "#9198a1", line: "#3d444d", levels: ["#151b23", "#033a16", "#196c2e", "#2ea043", "#56d364"], eye: "#1f1a18" },
 };
 const LANG = { TypeScript: "#3178c6", JavaScript: "#f1e05a", HTML: "#e34c26", CSS: "#663399", Python: "#3572a5", Solidity: "#aa6746", Go: "#00add8", Rust: "#dea584", PHP: "#4f5d95", Java: "#b07219" };
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const num = (n) => n.toLocaleString("id-ID");
-const tgl = (iso, year = true) => { const [y, m, d] = iso.slice(0, 10).split("-"); return `${+d} ${MONTHS[m - 1]}${year ? ` ${y}` : ""}`; };
+const num = (n) => n.toLocaleString("en-US");
+const tgl = (iso, year = true) => { const [y, m, d] = iso.slice(0, 10).split("-"); return `${MONTHS[m - 1]} ${+d}${year ? `, ${y}` : ""}`; };
+const plural = (n, word) => `${num(n)} ${word}${n === 1 ? "" : "s"}`;
 
 // ---------- data ----------
 async function get(url, json = true) {
@@ -86,6 +88,14 @@ function clawd(t) {
   s += r(3, 8, 1, 2, o, "la") + r(5, 8, 1, 2, o, "lb") + r(10, 8, 1, 2, o, "la") + r(12, 8, 1, 2, o, "lb");
   return s;
 }
+// Logo bahasa; yang belum ada di logos.mjs memakai lingkaran berinisial.
+function logo(name) {
+  const l = LOGOS[name], color = LANG[name] ?? "#59636e";
+  if (!l) return `<circle r="12" fill="${color}"/><text y="5" font-size="14" font-weight="600" text-anchor="middle" fill="#ffffff">${esc(name[0])}</text>`;
+  const [fill, m] = l.back ?? [];
+  const back = fill ? `<rect x="${m}" y="${m}" width="${24 - 2 * m}" height="${24 - 2 * m}" fill="${fill}"/>` : "";
+  return `<g transform="translate(-12 -12)">${back}<path fill="${color}" d="${l.d}"/></g>`;
+}
 const CLAWD_CSS = `
 .arm{animation:flap .36s step-end infinite}
 .la{animation:kick .7s step-end infinite}.lb{animation:kick .7s step-end -.35s infinite}
@@ -95,7 +105,7 @@ const CLAWD_CSS = `
 @keyframes blink{94%{transform:scaleY(.25)}98%{transform:none}}`;
 
 // Terbang di lintasan melengkung tertutup (fx, fy = jumlah ayunan), badan miring mengikuti arah gerak.
-function flyer(t, id, { cx, cy, ax, ay, size, dur, at = 0, fx = 1, fy = 2 }) {
+function flyer(art, id, { cx, cy, ax, ay, size, dur, at = 0, fx = 1, fy = 2 }) {
   const N = 60;
   let kf = "";
   for (let i = 0; i <= N; i++) {
@@ -105,7 +115,7 @@ function flyer(t, id, { cx, cy, ax, ay, size, dur, at = 0, fx = 1, fy = 2 }) {
   }
   return {
     css: `\n.${id}{animation:${id} ${dur}s linear ${(-dur * at).toFixed(2)}s infinite}@keyframes ${id}{${kf}}`,
-    svg: `<g class="${id}"><g transform="scale(${size})">${clawd(t)}</g></g>`,
+    svg: `<g class="${id}"><g transform="scale(${size})">${art}</g></g>`,
   };
 }
 
@@ -122,26 +132,26 @@ function header(t, c, tech, label) {
       `<rect x="${x}" y="184" width="${colW}" height="6" rx="3" fill="${t.line}"/><rect x="${x}" y="184" width="${Math.max(6, (colW * pct) / 100).toFixed(1)}" height="6" rx="3" fill="${color}"/>`;
   }).join("");
   const f = [
-    flyer(t, "a", { cx: 600, cy: 60, ax: 215, ay: 40, size: 2.2, dur: 16, at: 0.1 }),
-    flyer(t, "b", { cx: 420, cy: 105, ax: 395, ay: 85, size: 1.8, dur: 34, at: 0.4, fx: 2, fy: 3 }),
-    flyer(t, "c", { cx: 500, cy: 100, ax: -315, ay: 80, size: 2, dur: 26, at: 0.7, fy: 3 }),
+    flyer(clawd(t), "a", { cx: 600, cy: 60, ax: 215, ay: 40, size: 2.2, dur: 16, at: 0.1 }),
+    flyer(logo(tech[0].name), "b", { cx: 420, cy: 105, ax: 395, ay: 82, size: 1.15, dur: 34, at: 0.4, fx: 2, fy: 3 }),
+    flyer(logo(tech[1].name), "c", { cx: 500, cy: 100, ax: -315, ay: 80, size: 1.15, dur: 26, at: 0.7, fy: 3 }),
   ];
   return svg(200, label, CLAWD_CSS + f.map((x) => x.css).join(""), f.map((x) => x.svg).join("") +
-    text(0, 52, 38, t.text, `Halo, aku ${USER}`, 'font-weight="600"') +
-    text(1, 86, 20, t.muted, `${num(c.total)} kontribusi dalam setahun terakhir`) +
-    text(1, 134, 16, t.muted, "Tech stack yang paling sering kupakai") + stack);
+    text(0, 52, 38, t.text, `Hi, I'm ${USER}`, 'font-weight="600"') +
+    text(1, 86, 20, t.muted, `${plural(c.total, "contribution")} in the last year`) +
+    text(1, 134, 16, t.muted, "My most used tech stack") + stack);
 }
 
-function statsRow(t, c, label) {
+function statsRow(t, c, tech, label) {
   const stats = [
-    [num(c.active), "hari aktif"],
-    [`${num(c.current)} hari`, "streak saat ini"],
-    [`${num(c.longest)} hari`, "streak terpanjang"],
-    [num(c.best.count), `terbanyak, ${tgl(c.best.date, false)}`],
+    [num(c.active), "active days"],
+    [plural(c.current, "day"), "current streak"],
+    [plural(c.longest, "day"), "longest streak"],
+    [num(c.best.count), `busiest day, ${tgl(c.best.date, false)}`],
   ].map(([v, l], i) => text(1 + i * 212, 42, 26, t.text, v, 'font-weight="600"') + text(1 + i * 212, 66, 16, t.muted, l)).join("");
   const f = [
-    flyer(t, "a", { cx: 420, cy: 45, ax: 395, ay: 28, size: 2.2, dur: 24, at: 0.2, fy: 3 }),
-    flyer(t, "b", { cx: 420, cy: 45, ax: -395, ay: 30, size: 1.7, dur: 30, at: 0.55, fy: 5 }),
+    flyer(clawd(t), "a", { cx: 420, cy: 45, ax: 395, ay: 28, size: 2.2, dur: 24, at: 0.2, fy: 3 }),
+    flyer(logo(tech[2].name), "b", { cx: 420, cy: 45, ax: -395, ay: 27, size: 1.15, dur: 30, at: 0.55, fy: 5 }),
   ];
   return svg(90, label, CLAWD_CSS + f.map((x) => x.css).join(""), f.map((x) => x.svg).join("") + stats);
 }
@@ -158,7 +168,7 @@ function monthsRow(t, cols) {
     const first = week.find((d) => d?.date.endsWith("-01"));
     if (first && i - last > 2 && i < cols.length - 2) { out += text(((i * W) / cols.length + 2).toFixed(1), 13, 13, t.muted, MONTHS[+first.date.slice(5, 7) - 1]); last = i; }
   });
-  return svg(17, "Bulan", "", out);
+  return svg(17, "Months", "", out);
 }
 const cellSvg = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 17" width="16" height="17"><rect x="1.5" y="2" width="13" height="13" rx="2.5" fill="${fill}"/></svg>\n`;
 
@@ -171,20 +181,20 @@ const DIR = "./assets/profile/";
 const picture = (name, attrs) => `<picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}${name}-dark.svg"><img src="${DIR}${name}-light.svg" ${attrs}></picture>`;
 
 const cols = weeks(c.days);
-const headLabel = `Halo, aku ${USER}. ${num(c.total)} kontribusi dalam setahun terakhir. Tech stack: ${tech.map((x) => `${x.name} ${x.pct}%`).join(", ")}`;
-const statLabel = `${c.active} hari aktif, streak saat ini ${c.current} hari, streak terpanjang ${c.longest} hari, terbanyak ${c.best.count} pada ${tgl(c.best.date)}`;
+const headLabel = `Hi, I'm ${USER}. ${plural(c.total, "contribution")} in the last year. Tech stack: ${tech.map((x) => `${x.name} ${x.pct}%`).join(", ")}`;
+const statLabel = `${plural(c.active, "active day")}, current streak ${plural(c.current, "day")}, longest streak ${plural(c.longest, "day")}, busiest day ${c.best.count} on ${tgl(c.best.date)}`;
 for (const [name, t] of Object.entries(themes)) {
   const save = (file, data) => writeFileSync(new URL(`${file}-${name}.svg`, out), data);
   save("header", header(t, c, tech, headLabel));
   save("months", monthsRow(t, cols));
-  save("stats", statsRow(t, c, statLabel));
+  save("stats", statsRow(t, c, tech, statLabel));
   t.levels.forEach((fill, i) => save(`l${i}`, cellSvg(fill)));
 }
 
 const width = `${Math.floor(1e5 / cols.length) / 1e3}%`;
 const cell = (d) => {
   if (!d) return "";
-  const tip = `${d.count ? num(d.count) : "Tidak ada"} kontribusi pada ${tgl(d.date)}`;
+  const tip = `${d.count ? plural(d.count, "contribution") : "No contributions"} on ${tgl(d.date)}`;
   return `<a href="https://github.com/${USER}?tab=overview&amp;from=${d.date}&amp;to=${d.date}#js-contribution-activity" title="${tip}">${picture(`l${d.level}`, `width="${width}" align="top" alt="${tip}"`)}</a>`;
 };
 // h6 dipakai karena tinggi barisnya (17px) pas dengan tinggi kotak.
@@ -198,6 +208,6 @@ ${grid}</h6>
 
 <a href="${profile}">${picture("stats", `width="100%" alt="${esc(statLabel)}"`)}</a>
 
-<sub>Arahkan kursor ke kotak untuk melihat jumlahnya, klik untuk detail hari itu. Diperbarui ${tgl(new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" }))}.</sub>
+<sub>Hover a square to see its count, click it for that day's activity. Updated ${tgl(new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" }))}.</sub>
 `);
 console.log(headLabel + "\n" + statLabel);

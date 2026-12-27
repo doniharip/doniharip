@@ -185,7 +185,7 @@ const width = `${Math.floor(1e5 / cols.length) / 1e3}%`;
 const cell = (d) => {
   if (!d) return "";
   const tip = `${d.count ? num(d.count) : "Tidak ada"} kontribusi pada ${tgl(d.date)}`;
-  return `<a href="https://github.com/${USER}?tab=overview&amp;from=${d.date}&amp;to=${d.date}" title="${tip}">${picture(`l${d.level}`, `width="${width}" align="top" alt="${tip}"`)}</a>`;
+  return `<a href="https://github.com/${USER}?tab=overview&amp;from=${d.date}&amp;to=${d.date}#js-contribution-activity" title="${tip}">${picture(`l${d.level}`, `width="${width}" align="top" alt="${tip}"`)}</a>`;
 };
 // h6 dipakai karena tinggi barisnya (17px) pas dengan tinggi kotak.
 const grid = Array.from({ length: 7 }, (_, y) => cols.map((w) => cell(w[y])).join("")).join("<br>\n");

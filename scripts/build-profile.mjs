@@ -84,16 +84,15 @@ const CLAWD_CSS = `
 .eye{transform-box:fill-box;transform-origin:center;animation:blink 4.2s step-end infinite}
 @keyframes flap{50%{transform:translateY(-2px)}}
 @keyframes kick{50%{transform:translateY(-1px)}}
-@keyframes blink{94%{transform:scaleY(.25)}98%{transform:none}}
-@media (prefers-reduced-motion:reduce){*{animation-play-state:paused!important}}`;
+@keyframes blink{94%{transform:scaleY(.25)}98%{transform:none}}`;
 
-// Terbang di lintasan angka delapan, badan miring mengikuti arah gerak.
-function flyer(t, id, { cx, cy, ax, ay, size, dur, at = 0 }) {
-  const N = 32;
+// Terbang di lintasan melengkung tertutup (fx, fy = jumlah ayunan), badan miring mengikuti arah gerak.
+function flyer(t, id, { cx, cy, ax, ay, size, dur, at = 0, fx = 1, fy = 2 }) {
+  const N = 60;
   let kf = "";
   for (let i = 0; i <= N; i++) {
     const a = (i / N) * 2 * Math.PI;
-    const x = cx + ax * Math.sin(a), y = cy + ay * Math.sin(2 * a), tilt = 14 * Math.cos(a);
+    const x = cx + ax * Math.sin(fx * a), y = cy + ay * Math.sin(fy * a + 0.6), tilt = 14 * Math.cos(fx * a);
     kf += `${+((i / N) * 100).toFixed(3)}%{transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${tilt.toFixed(1)}deg)}`;
   }
   return {
@@ -122,11 +121,13 @@ function overview(t, c, label) {
     [`${num(c.longest)} hari`, "streak terpanjang"],
     [num(c.best.count), `terbanyak, ${tgl(c.best.date, false)}`],
   ].map(([v, l], i) => text(1 + i * 212, 324, 26, t.text, v, 'font-weight="600"') + text(1 + i * 212, 348, 16, t.muted, l)).join("");
+  // Lima karakter kecil yang menjelajahi seluruh gambar, di belakang teks.
   const f = [
-    flyer(t, "a", { cx: 625, cy: 58, ax: 165, ay: 24, size: 4, dur: 15, at: 0.1 }),
-    flyer(t, "b", { cx: 650, cy: 60, ax: 140, ay: -30, size: 2.4, dur: 10, at: 0.55 }),
-    flyer(t, "c", { cx: 420, cy: 212, ax: 370, ay: 36, size: 3, dur: 26, at: 0.3 }),
-    flyer(t, "d", { cx: 420, cy: 205, ax: 390, ay: -52, size: 2, dur: 19, at: 0.85 }),
+    flyer(t, "a", { cx: 600, cy: 70, ax: 215, ay: 48, size: 2.2, dur: 16, at: 0.1 }),
+    flyer(t, "b", { cx: 420, cy: 180, ax: 395, ay: 150, size: 1.8, dur: 34, at: 0.4, fx: 2, fy: 3 }),
+    flyer(t, "c", { cx: 420, cy: 210, ax: 390, ay: 62, size: 2.2, dur: 24, at: 0.3, fy: 3 }),
+    flyer(t, "d", { cx: 420, cy: 175, ax: -395, ay: 150, size: 1.6, dur: 30, at: 0.85 }),
+    flyer(t, "e", { cx: 560, cy: 190, ax: -250, ay: 145, size: 2, dur: 28, at: 0.6, fx: 2, fy: 1 }),
   ];
   return svg(362, label, CLAWD_CSS + f.map((x) => x.css).join(""),
     months + grid + f.map((x) => x.svg).join("") +
@@ -134,13 +135,12 @@ function overview(t, c, label) {
     text(1, 86, 20, t.muted, `${num(c.total)} kontribusi dalam setahun terakhir`) + stats);
 }
 
-function repoRow(t, r, max, i, label) {
+function repoRow(t, r, max, label) {
   const name = r.owner.login === USER ? r.name : r.full_name;
-  const f = flyer(t, "a", { cx: 580, cy: 40, ax: 80, ay: 12, size: 2, dur: 8 + i * 1.5, at: 0.15 + i * 0.3 });
   const meta = [r.language, `aktif ${tgl(r.pushed_at)}`].filter(Boolean).join("  ·  ");
   const dot = r.language ? `<circle cx="7" cy="59" r="6" fill="${LANG[r.language] ?? t.muted}"/>` : "";
-  return svg(100, label, CLAWD_CSS + f.css,
-    `<rect width="${W}" height="1" fill="${t.line}"/>` + f.svg +
+  return svg(100, label, "",
+    `<rect width="${W}" height="1" fill="${t.line}"/>` +
     text(0, 38, 24, t.text, name, 'font-weight="600"') + dot + text(r.language ? 21 : 0, 65, 17, t.muted, meta) +
     text(W, 38, 28, t.text, num(r.commits), 'font-weight="600" text-anchor="end"') + text(W, 63, 16, t.muted, "commit", 'text-anchor="end"') +
     `<rect y="82" width="${W}" height="6" rx="3" fill="${t.levels[0]}"/><rect y="82" width="${Math.max(6, (W * r.commits) / max).toFixed(1)}" height="6" rx="3" fill="#d97757"/>`);
@@ -159,7 +159,7 @@ const label = `${num(c.total)} kontribusi dalam setahun terakhir, ${c.active} ha
 const rows = repos.map((r) => `${r.full_name}: ${num(r.commits)} commit`);
 for (const [name, t] of Object.entries(themes)) {
   writeFileSync(new URL(`overview-${name}.svg`, out), overview(t, c, label));
-  repos.forEach((r, i) => writeFileSync(new URL(`repo-${i + 1}-${name}.svg`, out), repoRow(t, r, repos[0].commits, i, rows[i])));
+  repos.forEach((r, i) => writeFileSync(new URL(`repo-${i + 1}-${name}.svg`, out), repoRow(t, r, repos[0].commits, rows[i])));
 }
 writeFileSync(new URL("../README.md", import.meta.url), `<!-- Dibuat oleh scripts/build-profile.mjs. Ubah skripnya, bukan file ini. -->
 <p>

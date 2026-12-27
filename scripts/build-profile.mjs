@@ -1,14 +1,15 @@
 // Mengambil data publik GitHub lalu membuat README.md dan assets/profile/*.svg.
 // Jalankan: node scripts/build-profile.mjs   (GITHUB_TOKEN opsional)
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 const USER = "doniharip";
 const SKIP = [`${USER}/${USER}`, `${USER}/custom-github-profile`]; // repo profil ini sendiri
 const W = 840;
 const FONT = `-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif`;
+// levels: warna kalender kontribusi bawaan GitHub
 const themes = {
-  light: { text: "#1f2328", muted: "#59636e", line: "#d1d9e0", levels: ["#ebedf0", "#f6d3c5", "#eba98f", "#d97757", "#a34a2c"], eye: "#1f1a18" },
-  dark: { text: "#f0f6fc", muted: "#9198a1", line: "#3d444d", levels: ["#1c2128", "#53301f", "#8a4a33", "#d97757", "#f5b59d"], eye: "#1f1a18" },
+  light: { text: "#1f2328", muted: "#59636e", line: "#d1d9e0", levels: ["#eff2f5", "#aceebb", "#4ac26b", "#2da44e", "#116329"], eye: "#1f1a18" },
+  dark: { text: "#f0f6fc", muted: "#9198a1", line: "#3d444d", levels: ["#151b23", "#033a16", "#196c2e", "#2ea043", "#56d364"], eye: "#1f1a18" },
 };
 const LANG = { TypeScript: "#3178c6", JavaScript: "#f1e05a", HTML: "#e34c26", CSS: "#663399", Python: "#3572a5", Solidity: "#aa6746", Go: "#00add8", Rust: "#dea584", PHP: "#4f5d95", Java: "#b07219" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -52,7 +53,8 @@ async function contributions() {
   };
 }
 
-async function topRepos() {
+// Bahasa teratas: porsi bahasa di tiap repo, dibobot jumlah commit-ku di repo itu.
+async function topTech() {
   const tally = {};
   for (let page = 1; page <= 10; page++) { // pencarian GitHub dibatasi 1000 hasil
     const { items } = await get(`https://api.github.com/search/commits?q=author:${USER}&sort=author-date&per_page=100&page=${page}`);
@@ -60,10 +62,16 @@ async function topRepos() {
     if (items.length < 100) break;
   }
   for (const s of SKIP) delete tally[s];
-  const repos = await Promise.all(Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 8)
-    .map(async ([full, commits]) => ({ ...(await get(`https://api.github.com/repos/${full}`)), commits })));
-  // Jumlah sama: yang paling baru aktif menang.
-  return repos.sort((a, b) => b.commits - a.commits || b.pushed_at.localeCompare(a.pushed_at)).slice(0, 3);
+  const score = {};
+  let total = 0;
+  await Promise.all(Object.entries(tally).map(async ([full, commits]) => {
+    const langs = await get(`https://api.github.com/repos/${full}/languages`);
+    const bytes = Object.values(langs).reduce((a, b) => a + b, 0);
+    if (!bytes) return;
+    total += commits;
+    for (const [l, b] of Object.entries(langs)) score[l] = (score[l] ?? 0) + (commits * b) / bytes;
+  }));
+  return Object.entries(score).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, v]) => ({ name, pct: Math.round((100 * v) / total) }));
 }
 
 // ---------- karakter Claude ----------
@@ -105,73 +113,91 @@ const text = (x, y, size, fill, s, extra = "") => `<text x="${x}" y="${y}" font-
 const svg = (h, label, css, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" font-family="${FONT}" role="img" aria-label="${esc(label)}"><style>${css}</style>${body}</svg>\n`;
 
 // ---------- gambar ----------
-function overview(t, c, label) {
-  const top = 156, cell = 12, first = new Date(c.days[0].date + "T00:00Z");
-  const col = (d) => Math.floor(((new Date(d + "T00:00Z") - first) / 864e5 + first.getUTCDay()) / 7);
-  const cols = col(c.days.at(-1).date) + 1, pitch = (W - cell - 2) / (cols - 1);
-  let grid = "", months = "", lastX = -99;
-  for (const d of c.days) {
-    const x = 1 + col(d.date) * pitch, dow = new Date(d.date + "T00:00Z").getUTCDay();
-    grid += `<rect x="${x.toFixed(1)}" y="${(top + dow * pitch).toFixed(1)}" width="${cell}" height="${cell}" rx="2" fill="${t.levels[d.level]}"/>`;
-    if (d.date.endsWith("-01") && x - lastX > 40 && x < W - 30) { months += text(x.toFixed(1), top - 12, 15, t.muted, MONTHS[+d.date.slice(5, 7) - 1]); lastX = x; }
-  }
+function header(t, c, tech, label) {
+  const colW = 260, gap = 30;
+  const stack = tech.map(({ name, pct }, i) => {
+    const x = i * (colW + gap), color = LANG[name] ?? t.muted;
+    return `<circle cx="${x + 7}" cy="163" r="6" fill="${color}"/>` + text(x + 22, 170, 21, t.text, name, 'font-weight="600"') +
+      text(x + colW, 170, 17, t.muted, `${pct}%`, 'text-anchor="end"') +
+      `<rect x="${x}" y="184" width="${colW}" height="6" rx="3" fill="${t.line}"/><rect x="${x}" y="184" width="${Math.max(6, (colW * pct) / 100).toFixed(1)}" height="6" rx="3" fill="${color}"/>`;
+  }).join("");
+  const f = [
+    flyer(t, "a", { cx: 600, cy: 60, ax: 215, ay: 40, size: 2.2, dur: 16, at: 0.1 }),
+    flyer(t, "b", { cx: 420, cy: 105, ax: 395, ay: 85, size: 1.8, dur: 34, at: 0.4, fx: 2, fy: 3 }),
+    flyer(t, "c", { cx: 500, cy: 100, ax: -315, ay: 80, size: 2, dur: 26, at: 0.7, fy: 3 }),
+  ];
+  return svg(200, label, CLAWD_CSS + f.map((x) => x.css).join(""), f.map((x) => x.svg).join("") +
+    text(0, 52, 38, t.text, `Halo, aku ${USER}`, 'font-weight="600"') +
+    text(1, 86, 20, t.muted, `${num(c.total)} kontribusi dalam setahun terakhir`) +
+    text(1, 134, 16, t.muted, "Tech stack yang paling sering kupakai") + stack);
+}
+
+function statsRow(t, c, label) {
   const stats = [
     [num(c.active), "hari aktif"],
     [`${num(c.current)} hari`, "streak saat ini"],
     [`${num(c.longest)} hari`, "streak terpanjang"],
     [num(c.best.count), `terbanyak, ${tgl(c.best.date, false)}`],
-  ].map(([v, l], i) => text(1 + i * 212, 324, 26, t.text, v, 'font-weight="600"') + text(1 + i * 212, 348, 16, t.muted, l)).join("");
-  // Lima karakter kecil yang menjelajahi seluruh gambar, di belakang teks.
+  ].map(([v, l], i) => text(1 + i * 212, 42, 26, t.text, v, 'font-weight="600"') + text(1 + i * 212, 66, 16, t.muted, l)).join("");
   const f = [
-    flyer(t, "a", { cx: 600, cy: 70, ax: 215, ay: 48, size: 2.2, dur: 16, at: 0.1 }),
-    flyer(t, "b", { cx: 420, cy: 180, ax: 395, ay: 150, size: 1.8, dur: 34, at: 0.4, fx: 2, fy: 3 }),
-    flyer(t, "c", { cx: 420, cy: 210, ax: 390, ay: 62, size: 2.2, dur: 24, at: 0.3, fy: 3 }),
-    flyer(t, "d", { cx: 420, cy: 175, ax: -395, ay: 150, size: 1.6, dur: 30, at: 0.85 }),
-    flyer(t, "e", { cx: 560, cy: 190, ax: -250, ay: 145, size: 2, dur: 28, at: 0.6, fx: 2, fy: 1 }),
+    flyer(t, "a", { cx: 420, cy: 45, ax: 395, ay: 28, size: 2.2, dur: 24, at: 0.2, fy: 3 }),
+    flyer(t, "b", { cx: 420, cy: 45, ax: -395, ay: 30, size: 1.7, dur: 30, at: 0.55, fy: 5 }),
   ];
-  return svg(362, label, CLAWD_CSS + f.map((x) => x.css).join(""),
-    months + grid + f.map((x) => x.svg).join("") +
-    text(0, 52, 38, t.text, `Halo, aku ${USER}`, 'font-weight="600"') +
-    text(1, 86, 20, t.muted, `${num(c.total)} kontribusi dalam setahun terakhir`) + stats);
+  return svg(90, label, CLAWD_CSS + f.map((x) => x.css).join(""), f.map((x) => x.svg).join("") + stats);
 }
 
-function repoRow(t, r, max, label) {
-  const name = r.owner.login === USER ? r.name : r.full_name;
-  const meta = [r.language, `aktif ${tgl(r.pushed_at)}`].filter(Boolean).join("  ·  ");
-  const dot = r.language ? `<circle cx="7" cy="59" r="6" fill="${LANG[r.language] ?? t.muted}"/>` : "";
-  return svg(100, label, "",
-    `<rect width="${W}" height="1" fill="${t.line}"/>` +
-    text(0, 38, 24, t.text, name, 'font-weight="600"') + dot + text(r.language ? 21 : 0, 65, 17, t.muted, meta) +
-    text(W, 38, 28, t.text, num(r.commits), 'font-weight="600" text-anchor="end"') + text(W, 63, 16, t.muted, "commit", 'text-anchor="end"') +
-    `<rect y="82" width="${W}" height="6" rx="3" fill="${t.levels[0]}"/><rect y="82" width="${Math.max(6, (W * r.commits) / max).toFixed(1)}" height="6" rx="3" fill="#d97757"/>`);
+// README tidak boleh berisi JavaScript, jadi tiap hari adalah gambar sendiri:
+// title = tooltip saat hover, link = halaman detail hari itu di GitHub.
+function weeks(days) {
+  if (new Date(days[0].date + "T00:00Z").getUTCDay()) throw new Error("Kalender GitHub tidak lagi mulai hari Minggu");
+  return Array.from({ length: Math.ceil(days.length / 7) }, (_, i) => days.slice(i * 7, i * 7 + 7));
 }
+function monthsRow(t, cols) {
+  let out = "", last = -9;
+  cols.forEach((week, i) => {
+    const first = week.find((d) => d?.date.endsWith("-01"));
+    if (first && i - last > 2 && i < cols.length - 2) { out += text(((i * W) / cols.length + 2).toFixed(1), 13, 13, t.muted, MONTHS[+first.date.slice(5, 7) - 1]); last = i; }
+  });
+  return svg(17, "Bulan", "", out);
+}
+const cellSvg = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 17" width="16" height="17"><rect x="1.5" y="2" width="13" height="13" rx="2.5" fill="${fill}"/></svg>\n`;
 
 // ---------- tulis ----------
-const [c, repos] = await Promise.all([contributions(), topRepos()]);
+const [c, tech] = await Promise.all([contributions(), topTech()]);
 const out = new URL("../assets/profile/", import.meta.url);
+rmSync(out, { recursive: true, force: true }); // seluruh isi folder ini hasil build
 mkdirSync(out, { recursive: true });
-const picture = (name, alt) => `<picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/profile/${name}-dark.svg">
-    <img src="./assets/profile/${name}-light.svg" width="100%" alt="${esc(alt)}">
-  </picture>`;
+const DIR = "./assets/profile/";
+const picture = (name, attrs) => `<picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}${name}-dark.svg"><img src="${DIR}${name}-light.svg" ${attrs}></picture>`;
 
-const label = `${num(c.total)} kontribusi dalam setahun terakhir, ${c.active} hari aktif, streak saat ini ${c.current} hari, streak terpanjang ${c.longest} hari`;
-const rows = repos.map((r) => `${r.full_name}: ${num(r.commits)} commit`);
+const cols = weeks(c.days);
+const headLabel = `Halo, aku ${USER}. ${num(c.total)} kontribusi dalam setahun terakhir. Tech stack: ${tech.map((x) => `${x.name} ${x.pct}%`).join(", ")}`;
+const statLabel = `${c.active} hari aktif, streak saat ini ${c.current} hari, streak terpanjang ${c.longest} hari, terbanyak ${c.best.count} pada ${tgl(c.best.date)}`;
 for (const [name, t] of Object.entries(themes)) {
-  writeFileSync(new URL(`overview-${name}.svg`, out), overview(t, c, label));
-  repos.forEach((r, i) => writeFileSync(new URL(`repo-${i + 1}-${name}.svg`, out), repoRow(t, r, repos[0].commits, rows[i])));
+  const save = (file, data) => writeFileSync(new URL(`${file}-${name}.svg`, out), data);
+  save("header", header(t, c, tech, headLabel));
+  save("months", monthsRow(t, cols));
+  save("stats", statsRow(t, c, statLabel));
+  t.levels.forEach((fill, i) => save(`l${i}`, cellSvg(fill)));
 }
+
+const width = `${Math.floor(1e5 / cols.length) / 1e3}%`;
+const cell = (d) => {
+  if (!d) return "";
+  const tip = `${d.count ? num(d.count) : "Tidak ada"} kontribusi pada ${tgl(d.date)}`;
+  return `<a href="https://github.com/${USER}?tab=overview&amp;from=${d.date}&amp;to=${d.date}" title="${tip}">${picture(`l${d.level}`, `width="${width}" align="top" alt="${tip}"`)}</a>`;
+};
+// h6 dipakai karena tinggi barisnya (17px) pas dengan tinggi kotak.
+const grid = Array.from({ length: 7 }, (_, y) => cols.map((w) => cell(w[y])).join("")).join("<br>\n");
+const profile = `https://github.com/${USER}`;
 writeFileSync(new URL("../README.md", import.meta.url), `<!-- Dibuat oleh scripts/build-profile.mjs. Ubah skripnya, bukan file ini. -->
-<p>
-  ${picture("overview", label)}
-</p>
+<a href="${profile}">${picture("header", `width="100%" alt="${esc(headLabel)}"`)}</a>
 
-### Repo dengan kontribusi terbanyak
+<h6><a href="${profile}">${picture("months", 'width="100%" align="top" alt=""')}</a><br>
+${grid}</h6>
 
-${repos.map((r, i) => `<a href="${r.html_url}">
-  ${picture(`repo-${i + 1}`, rows[i])}
-</a>`).join("\n")}
+<a href="${profile}">${picture("stats", `width="100%" alt="${esc(statLabel)}"`)}</a>
 
-<sub>Commit publik sepanjang waktu. Diperbarui ${tgl(new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" }))}.</sub>
+<sub>Arahkan kursor ke kotak untuk melihat jumlahnya, klik untuk detail hari itu. Diperbarui ${tgl(new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" }))}.</sub>
 `);
-console.log(label + "\n" + rows.join("\n"));
+console.log(headLabel + "\n" + statLabel);

@@ -1,5 +1,6 @@
 // Mengambil data publik GitHub lalu membuat README.md dan assets/profile/*.svg.
 // Jalankan: node scripts/build-profile.mjs   (GITHUB_TOKEN opsional)
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { LOGOS } from "./logos.mjs";
 
@@ -191,18 +192,23 @@ const out = new URL("../assets/profile/", import.meta.url);
 rmSync(out, { recursive: true, force: true }); // seluruh isi folder ini hasil build
 mkdirSync(out, { recursive: true });
 const DIR = "./assets/profile/";
-const picture = (name, attrs) => `<picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}${name}-dark.svg"><img src="${DIR}${name}-light.svg" ${attrs}></picture>`;
+const picture = (name, attrs) => `<picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}${files[name]}-dark.svg"><img src="${DIR}${files[name]}-light.svg" ${attrs}></picture>`;
 
 const cols = weeks(c.days);
 const headLabel = `Hi, I'm ${USER}. ${plural(c.total, "contribution")} in the last year. Tech stack: ${tech.map((x) => `${x.name} ${x.pct}%`).join(", ")}`;
 const statLabel = `${plural(c.active, "active day")}, current streak ${plural(c.current, "day")}, longest streak ${plural(c.longest, "day")}, busiest day ${c.best.count} on ${tgl(c.best.date)}`;
-for (const [name, t] of Object.entries(themes)) {
-  const save = (file, data) => writeFileSync(new URL(`${file}-${name}.svg`, out), data);
-  save("header", header(t, c, tech, headLabel));
-  save("months", monthsRow(t, cols));
-  save("stats", statsRow(t, c, tech, statLabel));
-  t.levels.forEach((fill, i) => save(`l${i}`, cellSvg(fill)));
+// Nama file memuat hash isinya, supaya browser tidak menampilkan versi lama dari cache.
+const files = {};
+function save(key, draw) {
+  const svgs = Object.entries(themes).map(([theme, t]) => [theme, draw(t)]);
+  const hash = createHash("sha256").update(svgs.map(([, data]) => data).join("")).digest("hex").slice(0, 8);
+  files[key] = `${key}-${hash}`;
+  for (const [theme, data] of svgs) writeFileSync(new URL(`${files[key]}-${theme}.svg`, out), data);
 }
+save("header", (t) => header(t, c, tech, headLabel));
+save("months", (t) => monthsRow(t, cols));
+save("stats", (t) => statsRow(t, c, tech, statLabel));
+themes.light.levels.forEach((_, i) => save(`l${i}`, (t) => cellSvg(t.levels[i])));
 
 const width = `${Math.floor(1e5 / cols.length) / 1e3}%`;
 const cell = (d) => {

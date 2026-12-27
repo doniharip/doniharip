@@ -1,6 +1,6 @@
 // Mengambil data publik GitHub lalu membuat README.md dan assets/profile/*.svg.
 // Jalankan: node scripts/build-profile.mjs   (GITHUB_TOKEN opsional)
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { LOGOS } from "./logos.mjs";
 
 const USER = "doniharip";
@@ -74,6 +74,19 @@ async function topTech() {
     for (const [l, b] of Object.entries(langs)) score[l] = (score[l] ?? 0) + (commits * b) / bytes;
   }));
   return Object.entries(score).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, v]) => ({ name, pct: Math.round((100 * v) / total) }));
+}
+
+// Kalau API GitHub gagal (misalnya kena batas 60 permintaan per jam), pakai hasil terakhir.
+async function techOrLast() {
+  const file = new URL("./tech-stack.json", import.meta.url);
+  try {
+    const tech = await topTech();
+    writeFileSync(file, JSON.stringify(tech) + "\n");
+    return tech;
+  } catch (e) {
+    console.warn(`Tech stack memakai data terakhir: ${e.message}`);
+    return JSON.parse(readFileSync(file, "utf8"));
+  }
 }
 
 // ---------- karakter Claude ----------
@@ -173,7 +186,7 @@ function monthsRow(t, cols) {
 const cellSvg = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 17" width="16" height="17"><rect x="1.5" y="2" width="13" height="13" rx="2.5" fill="${fill}"/></svg>\n`;
 
 // ---------- tulis ----------
-const [c, tech] = await Promise.all([contributions(), topTech()]);
+const [c, tech] = await Promise.all([contributions(), techOrLast()]);
 const out = new URL("../assets/profile/", import.meta.url);
 rmSync(out, { recursive: true, force: true }); // seluruh isi folder ini hasil build
 mkdirSync(out, { recursive: true });

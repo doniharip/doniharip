@@ -1,0 +1,35 @@
+# Memperbarui README dan gambar profil secara otomatis.
+name: Update profile
+
+on:
+  schedule:
+    - cron: "17 */3 * * *" # tiap 3 jam
+  push:
+    branches: [main]
+    paths: ["scripts/**", ".github/workflows/update-profile.yml"]
+  workflow_dispatch: # tombol "Run workflow" di tab Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-profile
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/build-profile.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Commit jika ada perubahan
+        run: |
+          git add -A README.md assets/profile scripts/tech-stack.json
+          if git diff --cached --quiet; then echo "Tidak ada perubahan"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update contributions"
+          git pull --rebase
+          git push

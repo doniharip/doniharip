@@ -12,4 +12,4 @@
 
 <a href="https://github.com/doniharip"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/profile/stats-fab4c174-dark.svg"><img src="./assets/profile/stats-fab4c174-light.svg" width="100%" alt="13 active days, current streak 6 days, longest streak 6 days, busiest day 31 on Dec 26, 2026"></picture></a>
 
-<sub>Hover a square to see its count, click it for that day's activity. Updated Dec 30, 2026.</sub>
+<sub>Hover a square to see its count, click it for that day's activity. Updated Dec 31, 2026.</sub>
